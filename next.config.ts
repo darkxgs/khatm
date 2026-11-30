@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // One 404 page for the whole app: the root layout sits under [lang].
     globalNotFound: true,
+    // Supplier invoices are uploaded through a server action (up to 10 MB).
+    serverActions: { bodySizeLimit: "11mb" },
   },
   async headers() {
     return [

@@ -12,7 +12,7 @@ import { cn, Icon } from "../ui";
 import { MobileNav, type NavItem } from "./mobile-nav";
 import { NewMenu } from "./new-menu";
 
-export type Section = "overview" | "documents" | "customers" | "products" | "vat" | "settings";
+export type Section = "overview" | "documents" | "customers" | "products" | "purchases" | "vat" | "settings";
 
 /**
  * The signed-in frame: a rail on wide screens (the business's seal at the
@@ -48,6 +48,7 @@ export function AppShell({
     { key: "documents", href: `${base}/documents`, label: t.nav.documents, icon: "documents", active: section === "documents" },
     { key: "customers", href: `${base}/customers`, label: t.nav.customers, icon: "customers", active: section === "customers" },
     { key: "products", href: `${base}/products`, label: t.nav.products, icon: "products", active: section === "products" },
+    { key: "purchases", href: `${base}/purchases`, label: t.nav.purchases, icon: "purchases", active: section === "purchases" },
     { key: "vat", href: `${base}/vat`, label: t.nav.vat, icon: "vat", active: section === "vat" },
     { key: "settings", href: `${base}/settings`, label: t.nav.settings, icon: "settings", active: section === "settings" },
   ];
