@@ -223,6 +223,12 @@ export const Icon = {
       <path d="M4 7.5l8 4 8-4M12 11.5v9" />
     </svg>
   ),
+  purchases: ({ size, ...p }: IconProps) => (
+    <svg {...base(size, p)}>
+      <path d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5z" />
+      <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+    </svg>
+  ),
   vat: ({ size, ...p }: IconProps) => (
     <svg {...base(size, p)}>
       <rect x="4" y="3.5" width="16" height="17" rx="2" />

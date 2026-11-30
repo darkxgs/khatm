@@ -183,4 +183,30 @@ CREATE TABLE khatm.app_keys (
 );
 `,
   },
+  {
+    // Supplier invoices: the purchases side of the VAT return.
+    name: "003_purchases",
+    sql: `
+CREATE TABLE khatm.purchases (
+  id text PRIMARY KEY,
+  business_id text NOT NULL REFERENCES khatm.businesses (id) ON DELETE CASCADE,
+  supplier_name_ar text,
+  supplier_name_en text,
+  supplier_vat text,
+  invoice_number text,
+  issue_date date NOT NULL,
+  subtotal integer NOT NULL CHECK (subtotal >= 0),
+  vat integer NOT NULL CHECK (vat >= 0),
+  total integer NOT NULL CHECK (total >= 0),
+  source text NOT NULL CHECK (source IN ('import', 'manual')),
+  file_name text,
+  model text,
+  flags jsonb NOT NULL DEFAULT '[]',
+  corrected jsonb NOT NULL DEFAULT '[]',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (supplier_name_ar IS NOT NULL OR supplier_name_en IS NOT NULL)
+);
+CREATE INDEX purchases_business ON khatm.purchases (business_id, issue_date DESC);
+`,
+  },
 ];

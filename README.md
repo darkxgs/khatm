@@ -32,8 +32,13 @@ Bilingual invoicing for small businesses in Saudi Arabia. Write a tax invoice, a
 - Each issued document has a private link. The customer sees it in their language, with the IBAN to pay into, and you see when they first opened it. Send it by WhatsApp or email from the document's page.
 - The overview says what you're owed as a sentence, breaks it down by how late it is, and shows what came in this month, the VAT on this quarter's sales with the date the return is due, and six months of sales.
 
+**Purchases**
+- Import a supplier invoice as a PDF or a phone photo, in Arabic, English or both. Claude reads the supplier, their VAT number, the invoice number and date, and the totals; you check each field beside the page and save. Nothing is saved until you do.
+- Khatm checks what was read before you see it: the totals must add up, the VAT should be 15%, the VAT number must be a valid Saudi one and not your own, the date shouldn't be in the future, and the same supplier's invoice number shouldn't already be recorded. Each warning sits next to its field and clears as you correct it.
+- Or type an invoice in by hand. Each imported purchase keeps which fields were corrected in review.
+
 **VAT**
-- The sales side of the quarterly return: standard-rated sales, zero-rated domestic sales, exports (zero-rated sales to buyers outside Saudi Arabia), exempt and out-of-scope sales, each net of credit notes, with the VAT due. Download it as CSV.
+- The quarterly return: standard-rated sales, zero-rated domestic sales, exports (zero-rated sales to buyers outside Saudi Arabia), exempt and out-of-scope sales, each net of credit notes, then the VAT on your recorded purchases and the VAT left to pay or reclaim. Download it as CSV.
 - A QR checker that reads any ZATCA QR payload, pasted or scanned with the camera (where the browser supports it), and checks the VAT number's format, the time stamp and the amounts.
 
 **Everything else**
@@ -43,7 +48,7 @@ Bilingual invoicing for small businesses in Saudi Arabia. Write a tax invoice, a
 
 ## What it isn't
 
-Khatm covers ZATCA's first phase (generation): compliant tax invoices with the phase-one QR code. It does **not** do the second phase (integration): no UBL 2.1 XML, no cryptographic stamp, no clearance or reporting through ZATCA's FATOORA platform. It hasn't been certified by ZATCA. It knows sales, not purchases, so it can't work out input VAT. It works in Saudi riyals only and has one user per business. It's a portfolio project, built to show the work rather than to replace accounting software.
+Khatm covers ZATCA's first phase (generation): compliant tax invoices with the phase-one QR code. It does **not** do the second phase (integration): no UBL 2.1 XML, no cryptographic stamp, no clearance or reporting through ZATCA's FATOORA platform. It hasn't been certified by ZATCA. Purchases are recorded as totals per invoice, not line by line. It works in Saudi riyals only and has one user per business. It's a portfolio project, built to show the work rather than to replace accounting software.
 
 ## How it's built
 
@@ -53,6 +58,7 @@ Khatm covers ZATCA's first phase (generation): compliant tax invoices with the p
 | Data | Postgres with Drizzle ORM in its own `khatm` schema; PGlite (Postgres in WASM) locally and in tests |
 | UI | Tailwind CSS 4, Manrope for Latin and Noto Kufi Arabic. No component, chart or animation library |
 | QR codes | `qrcode` for the matrix, drawn as SVG |
+| Invoice import | Claude Opus 5.5 through the Anthropic SDK, with structured output checked against a Zod schema. Optional: without `ANTHROPIC_API_KEY`, purchases are typed in |
 | Hosting | Vercel and Neon, both on free plans |
 
 ### Decisions worth reading
@@ -85,6 +91,10 @@ return toBase64(Uint8Array.from(parts));
 
 **Accounts.** Passwords are hashed with scrypt and sessions are HMAC-signed cookies. The signing key is `AUTH_SECRET` when it's set; otherwise Khatm makes a random key the first time it needs one and keeps it in the database, so a fresh deployment needs no secrets and never signs with anything guessable. Sign-in is rate-limited per visitor and per email, sign-up and the demo per visitor, and every query and action is scoped to the signed-in business.
 
+**Reading supplier invoices: the model reads, Khatm checks, a person decides.** The model is asked to copy what is printed and never to work out a missing figure, because a computed total would hide a misread one. Khatm then runs its own checks on the result (the sum, the 15% rate, the VAT number's format, the buyer's own VAT number turning up as the supplier's, dates, duplicates) and shows the invoice beside the form so each field can be compared with the page. Uploads are checked by their first bytes, not their name, and reads are rate-limited per business and per visitor, more tightly for the public demo, because each one costs money. The reading code (`src/lib/invoice-reader.ts`) has no server-only imports, so the accuracy script runs exactly what the app runs.
+
+**Accuracy is measured, not claimed.** `scripts/eval` generates a fixed set of 50 supplier invoices with the right answer for every field: bilingual, English-only and Arabic-only tax invoices and thermal-printer receipts, half as clean PDFs and half as tilted, slightly blurred phone-style photos. They include the things that trip readers up: the buyer's VAT number printed next to the supplier's, discounts before VAT (so the subtotal isn't the first total on the page), Arabic-Indic digits, Hijri dates beside Gregorian ones, and due and supply dates beside the issue date. The script runs each one through the reader and reports, per field and per layout, how many were read exactly, how many wrong readings Khatm's own checks caught, the cost per invoice and the time taken, in `eval/RESULTS.md`. The invoices are generated, not real, so the score says how the reader handles these layouts, not how it does on every supplier's paperwork.
+
 **A demo for every visitor.** "Open the demo" builds Naqsh for you in one transaction, issuing six months of backdated documents through the same code paths as the app (so numbers, QR codes and totals are real), and the account is deleted with everything in it after a day.
 
 ## Running it locally
@@ -94,7 +104,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and open the demo or create an account. With no `DATABASE_URL`, Khatm creates an embedded Postgres in `.data/`. Settings are listed in [`.env.example`](.env.example).
+Open http://localhost:3000 and open the demo or create an account. With no `DATABASE_URL`, Khatm creates an embedded Postgres in `.data/`. To import supplier invoices, set `ANTHROPIC_API_KEY`. Settings are listed in [`.env.example`](.env.example).
 
 ## Tests
 
@@ -102,17 +112,27 @@ Open http://localhost:3000 and open the demo or create an account. With no `DATA
 npm test
 ```
 
-Unit tests cover the QR encoding (against ZATCA's example), VAT and IBAN checks, and amounts in words. The flow tests run the whole service on an in-memory Postgres: the demo's history and dashboard, what blocks issuing, numbering and frozen parties, the QR payload of an issued invoice, server-side totals, payments to the halala, overdue dates, credit-note limits, quotations becoming invoices, share links, isolation between businesses, sign-in, and cleanup.
+Unit tests cover the QR encoding (against ZATCA's example), VAT and IBAN checks, and amounts in words. The flow tests run the whole service on an in-memory Postgres: the demo's history and dashboard, what blocks issuing, numbering and frozen parties, the QR payload of an issued invoice, server-side totals, payments to the halala, overdue dates, credit-note limits, quotations becoming invoices, share links, isolation between businesses, sign-in, and cleanup. The purchase tests cover Khatm's checks on a read invoice, how read values are compared, the reader's handling of the model's answer, refusals and unreadable files (with a stand-in for the API), file-type sniffing, saving with corrections and duplicates, and the VAT on purchases in the return.
+
+To measure invoice import (this calls the API and costs a few cents per invoice):
+
+```bash
+npx playwright install chromium     # once
+npx tsx scripts/eval/render.ts      # writes 50 invoices to eval/out
+npx tsx scripts/eval/run.ts         # needs ANTHROPIC_API_KEY; writes eval/RESULTS.md
+```
 
 ## Project layout
 
 ```
-src/server/        docs.ts (drafts, issuing, payments, credit notes), queries.ts (lists, overview, VAT return), demo.ts, accounts.ts, auth.ts
-src/lib/           zatca (QR, VAT/CR/IBAN checks), tafqeet (amounts in words), amounts, dates (Hijri, quarters), i18n
+src/server/        docs.ts (drafts, issuing, payments, credit notes), queries.ts (lists, overview, VAT return), purchases.ts, demo.ts, accounts.ts, auth.ts
+src/lib/           zatca (QR, VAT/CR/IBAN checks), tafqeet (amounts in words), amounts, dates (Hijri, quarters), i18n,
+                   invoice-reader (Claude), purchase (checks on supplier invoices)
 src/components/    doc/ (the A4 document), editor/, seal.tsx, stamp.tsx, charts/, app/ (shell, lists), forms/
-src/app/[lang]/    app/ (overview, documents, customers, products, vat, settings), i/[token] (share links), verify
+src/app/[lang]/    app/ (overview, documents, customers, products, purchases, vat, settings), i/[token] (share links), verify
 src/db/            migrations (SQL), schema (Drizzle)
 test/              unit and flow tests
+scripts/eval/      the invoice-import test set and the accuracy script
 ```
 
 Built by [Seif Ashraf](https://seifashraf.dev).

@@ -172,6 +172,25 @@ export const payments = khatm.table("payments", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+export const purchases = khatm.table("purchases", {
+  id: text("id").primaryKey(),
+  businessId: text("business_id").notNull(),
+  supplierNameAr: text("supplier_name_ar"),
+  supplierNameEn: text("supplier_name_en"),
+  supplierVat: text("supplier_vat"),
+  invoiceNumber: text("invoice_number"),
+  issueDate: day("issue_date").notNull(),
+  subtotal: integer("subtotal").notNull(),
+  vat: integer("vat").notNull(),
+  total: integer("total").notNull(),
+  source: text("source").$type<"import" | "manual">().notNull(),
+  fileName: text("file_name"),
+  model: text("model"),
+  flags: jsonb("flags").$type<string[]>().notNull(),
+  corrected: jsonb("corrected").$type<string[]>().notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
 export const attempts = khatm.table("attempts", {
   key: text("key").notNull(),
   at: ts("at").notNull(),
@@ -184,3 +203,4 @@ export type Product = typeof products.$inferSelect;
 export type Doc = typeof documents.$inferSelect;
 export type Line = typeof lines.$inferSelect;
 export type Payment = typeof payments.$inferSelect;
+export type Purchase = typeof purchases.$inferSelect;

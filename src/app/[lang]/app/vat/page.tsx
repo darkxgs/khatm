@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CsvButton } from "@/components/app/csv-button";
 import { FilterTabs } from "@/components/app/list-controls";
+import Link from "next/link";
 import { AppShell, AppSkeleton, PageHead } from "@/components/app/shell";
 import { Money } from "@/components/money";
 import { cn } from "@/components/ui";
@@ -9,6 +10,7 @@ import { addDays, formatDay, quarterOf } from "@/lib/dates";
 import { dict, isLang } from "@/lib/i18n";
 import { serverNow } from "@/server/auth";
 import { appPage } from "@/server/page";
+import { inputVat } from "@/server/purchases";
 import { vatReturn } from "@/server/queries";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/app/vat">): Promise<Metadata> {
@@ -40,11 +42,17 @@ async function VatRoute({ params, searchParams }: PageProps<"/[lang]/app/vat">) 
   const key = (q: { year: number; quarter: number }) => `${q.year}-Q${q.quarter}`;
   const q = quarters.find((x) => key(x) === sp.q) ?? quarters[0];
   const r = await vatReturn(p.db, business.id, q.start, q.end);
+  const input = await inputVat(p.db, business.id, q.start, q.end);
+  const net = r.totals.vat - input.vat;
   const due = addDays(`${addDays(q.end, 32).slice(0, 7)}-01`, -1);
   const csv: (string | number)[][] = [
     [V.cols.category, V.cols.sales, V.cols.credits, V.cols.net, V.cols.vat],
     ...r.rows.map((x) => [V.rows[x.key], x.sales / 100, x.credits / 100, x.net / 100, x.vat / 100]),
     [V.total, r.totals.sales / 100, r.totals.credits / 100, r.totals.net / 100, r.totals.vat / 100],
+    [],
+    [V.salesVat, r.totals.vat / 100],
+    [V.purchaseVat, input.vat / 100],
+    [net >= 0 ? V.netDue : V.netRefund, Math.abs(net) / 100],
   ];
   return (
     <AppShell lang={lang} user={p.account.user} business={business} section="vat" altPath={`/${lang}/app/vat${sp.q ? `?q=${sp.q}` : ""}`} now={serverNow()}>
@@ -119,7 +127,33 @@ async function VatRoute({ params, searchParams }: PageProps<"/[lang]/app/vat">) 
         </table>
       </div>
       {r.documents === 0 ? <p className="mt-4 text-[14px] text-muted">{V.empty}</p> : null}
-      <p className="mt-5 max-w-[620px] text-[14px] leading-relaxed text-muted">{V.purchases}</p>
+
+      <dl className="mt-6 grid max-w-[520px] gap-0 overflow-hidden rounded-panel border border-rule bg-paper text-[15px]">
+        <div className="flex items-baseline justify-between gap-4 px-5 py-3.5">
+          <dt className="text-ink-2">{V.salesVat}</dt>
+          <dd className="font-semibold text-ink">
+            <Money value={r.totals.vat} lang={lang} />
+          </dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 border-t border-rule-2 px-5 py-3.5">
+          <dt className="text-ink-2">
+            {V.purchaseVat}
+            <Link href={`/${lang}/app/purchases`} className="block text-[13px] text-muted underline decoration-faint underline-offset-2 hover:text-ink">
+              {V.purchaseCount(input.count)}
+            </Link>
+          </dt>
+          <dd className="font-semibold text-ink">
+            {input.vat ? <Money value={input.vat} lang={lang} sign="−" /> : <Money value={0} lang={lang} />}
+          </dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 border-t-2 border-ink px-5 py-4">
+          <dt className="font-extrabold text-ink">{net >= 0 ? V.netDue : V.netRefund}</dt>
+          <dd className="text-[17px] font-extrabold text-ink">
+            <Money value={Math.abs(net)} lang={lang} />
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-4 max-w-[620px] text-[14px] leading-relaxed text-muted">{V.purchases}</p>
     </AppShell>
   );
 }
